@@ -59,7 +59,7 @@ presented) · **Proofing** (identity validated against authoritative evidence).
 | Visiting a correctional facility | **Collection** mandatory (log); **Document** *discretionary* ("*may* be required") | R251-305(11)–(12) |
 | Sponsoring an offender into the community | **Document** — "*positive identification*" plus BCI check | R251-306 |
 | Claiming unclaimed property | **Attestation** — claimant "*shall verify the claim*" | §67-4a-903(1)(b) |
-| Filing taxes / claiming a refund | **None** for filing; proofing appears only for third-party *disclosure* | Title 59 |
+| Filing taxes / claiming a refund | **Attestation** — return must "*contain or be verified by a written declaration that it is made under the penalties of perjury*"; **Collection** of name and SSN via commission form; no proofing (that appears only for third-party *disclosure*) | §59-10-513; §59-10-512(1); §59-7-505(1)(a); §59-1-403(4)(m)(i), (4)(cc)(ii) |
 | Buying alcohol or tobacco | **Attribute** (age), checked by the retailer | §32B-1-102(100), §32B-1-407; §76-9-1117 |
 | Enrolling a child in school | **Document** — birth certificate or "*other reliable proof*" | §53G-6-603 |
 | Registering to vote | **Document** — documentary proof of citizenship | §20A-1-102(20); §20A-2-104 |
