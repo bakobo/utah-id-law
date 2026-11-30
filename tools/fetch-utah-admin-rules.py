@@ -94,7 +94,7 @@ def index(prefixes: set[str] | None = None) -> list[dict]:
             program = re.sub(r"\s*\(R\d+\)\s*$", "", title.get("titleName") or "")
             for rule in json.loads(get(f"{API}/titleRules/{title['titleId']}")):
                 ref = rule.get("ruleReference") or ""
-                if prefixes and ref.split("-")[0].upper() not in prefixes:
+                if prefixes and ref and ref.split("-")[0].upper() not in prefixes:
                     # The title's number is not trusted to speak for every rule it lists.
                     print(f"    skipping {ref or '(no reference)'}: listed under "
                           f"R{title['titleNumber']}", file=sys.stderr)
@@ -131,7 +131,12 @@ def main() -> None:
     retrieved = date.today().isoformat()
     rows, total, failed = [], 0, 0
     for i, rule in enumerate(rules, 1):
-        ref = rule["ruleReference"]
+        ref = rule.get("ruleReference") or ""
+        if not ref:
+            print(f"[{i}/{len(rules)}] rule {rule.get('ruleId')}: no ruleReference in index",
+                  file=sys.stderr)
+            failed += 1
+            continue
         if not rule.get("htmlName"):
             print(f"[{i}/{len(rules)}] {ref}: no htmlName in index", file=sys.stderr)
             failed += 1
@@ -144,6 +149,10 @@ def main() -> None:
             continue
 
         text = to_text(raw).encode("utf-8")
+        if not text:
+            print(f"[{i}/{len(rules)}] {ref}: HTML held no text; not stored", file=sys.stderr)
+            failed += 1
+            continue
         safe = re.sub(r"[^A-Za-z0-9._-]", "_", ref)
         (OUT / f"{safe}.txt.gz").write_bytes(gzip.compress(text, 9))
         rows.append(
