@@ -197,6 +197,12 @@ def main() -> None:
         header + "\n" + "\n".join(existing[k] for k in sorted(existing, key=sort_key)) + "\n"
     )
     print(f"\n{total:,} bytes fetched, {failed} failed; manifest has {len(existing)} rules")
+    if failed:
+        # A failed rule keeps its previous text and manifest row, so the run must not
+        # read as a clean refresh: the rules named above on stderr are stale or missing.
+        print(f"{failed} rule(s) were not refreshed and still carry their previous text",
+              file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == "__main__":
