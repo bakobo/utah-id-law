@@ -1,21 +1,17 @@
 #!/usr/bin/env python3
 """Fetch the Utah Administrative Code from adminrules.utah.gov.
 
-There is no bulk download and no documented API. The site is a React SPA; these endpoints
-were recovered by reading its JS bundle (`/static/js/main.*.chunk.js`). Two quirks matter,
-and neither is guessable:
+There is no bulk download and no documented API. The site is a Next.js app, rebuilt in late
+2026; these endpoints were recovered by reading its JS bundles (`/_next/static/chunks/*.js`).
+The earlier React site's `/api/public/searchRuleDataTotal` and `/api/public/getHTML` now 404.
 
-  * Missing path parameters are sent as the *literal string* "undefined", not omitted.
-  * `searchRuleDataTotal` takes (searchTerm, ruleType) -- the second argument is a rule
-    type such as "Current Rules", not a page number. Any single-letter search term returns
-    the complete set, so one request enumerates the whole code.
+Pipeline (none of these needs a login):
+    GET /api/agency                          -> every agency, with its agencyId
+    GET /api/agencyTitles/{agencyId}         -> the agency's titles (R13, R15, ...)
+    GET /api/titleRules/{titleId}            -> the title's current rules + metadata
+    GET /api/rule/{ruleId}/file/{htmlName}   -> JSON; `fileContent` is the rule's HTML, base64
 
-Pipeline:
-    GET /api/public/searchRuleDataTotal/a/Current%20Rules   -> all rules + metadata
-    GET /api/public/getHTML/{htmlDownload}                  -> one rule's full text
-
-The index already carries each rule's `htmlDownload` path, so no per-rule metadata call is
-needed.
+`/api/currentRules` looks like a one-call index but answers 500 without an agency login.
 
 **Storage: extracted text, not the served HTML.** The rules are RTF-converted to HTML with
 per-span absolute positioning (`<div class="awdiv" style="top:279.42pt; z-index:2;">`), which
@@ -33,6 +29,7 @@ Usage:
     python3 tools/fetch-utah-admin-rules.py R657 R414  # only these rule prefixes
 """
 
+import base64
 import gzip
 import hashlib
 import html as html_mod
@@ -45,7 +42,7 @@ import urllib.request
 from datetime import date
 from pathlib import Path
 
-API = "https://adminrules.utah.gov/api/public"
+API = "https://adminrules.utah.gov/api"
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "corpus" / "admin-rules"
 MANIFEST = ROOT / "corpus" / "MANIFEST-admin-rules.tsv"
@@ -80,42 +77,56 @@ def to_text(raw: bytes) -> str:
     return re.sub(r"\n\s*\n+", "\n", doc).strip()
 
 
-def index() -> list[dict]:
-    """Enumerate every current rule. The search term is arbitrary; 'a' returns all."""
-    raw = get(f"{API}/searchRuleDataTotal/a/{urllib.parse.quote('Current Rules')}")
-    agencies = json.loads(raw)
+def index(prefixes: set[str] | None = None) -> list[dict]:
+    """Enumerate current rules, agency by agency and title by title.
+
+    With `prefixes` (e.g. {"R657"}), titles outside them are skipped before their rules are
+    fetched, so a partial refresh costs one call per agency rather than one per title.
+    Each rule is returned as the title API gives it, plus `_agency` and `_program` (the
+    title's name without its "(R13)" suffix, which is what the manifest has always held).
+    """
     rules = []
-    for agency in agencies:
-        for program in agency.get("programs", []):
-            for rule in program.get("rules", []):
-                rule["_agency"] = agency.get("name", "")
-                rule["_program"] = program.get("name", "")
+    for agency in json.loads(get(f"{API}/agency")):
+        for title in json.loads(get(f"{API}/agencyTitles/{agency['agencyId']}")):
+            if not title.get("rulesCount"):
+                continue
+            if prefixes and f"R{title['titleNumber']}" not in prefixes:
+                continue
+            program = re.sub(r"\s*\(R\d+\)\s*$", "", title.get("titleName") or "")
+            for rule in json.loads(get(f"{API}/titleRules/{title['titleId']}")):
+                rule["_agency"] = agency.get("agencyName", "")
+                rule["_program"] = program
                 rules.append(rule)
+            time.sleep(DELAY)
     return rules
+
+
+def rule_html(rule: dict) -> tuple[str, bytes]:
+    """The rule's URL and its HTML, decoded from the JSON envelope the site serves it in."""
+    url = f"{API}/rule/{rule['ruleId']}/file/{rule['htmlName']}"
+    content = json.loads(get(url)).get("fileContent")
+    if not content:
+        raise RuntimeError(f"{url}: response carried no fileContent")
+    return url, base64.b64decode(content)
 
 
 def main() -> None:
     wanted = {p.upper().rstrip("-") for p in sys.argv[1:]}
     OUT.mkdir(parents=True, exist_ok=True)
 
-    rules = index()
-    print(f"{len(rules)} current rules in the index")
-    if wanted:
-        rules = [r for r in rules if r["referenceNumber"].split("-")[0].upper() in wanted]
-        print(f"{len(rules)} match {', '.join(sorted(wanted))}")
+    rules = index(wanted or None)
+    print(f"{len(rules)} current rules" + (f" in {', '.join(sorted(wanted))}" if wanted else ""))
 
     retrieved = date.today().isoformat()
     rows, total, failed = [], 0, 0
     for i, rule in enumerate(rules, 1):
-        ref = rule["referenceNumber"]
-        path = rule.get("htmlDownload")
-        if not path:
-            print(f"[{i}/{len(rules)}] {ref}: no htmlDownload in index", file=sys.stderr)
+        ref = rule["ruleReference"]
+        if not rule.get("htmlName"):
+            print(f"[{i}/{len(rules)}] {ref}: no htmlName in index", file=sys.stderr)
             failed += 1
             continue
-        url = f"{API}/getHTML/{path}"
         try:
-            raw = get(url)
+            url, raw = rule_html(rule)
         except Exception as exc:  # noqa: BLE001 - record the gap, keep going
             print(f"[{i}/{len(rules)}] {ref}: FAILED ({exc})", file=sys.stderr)
             failed += 1
@@ -127,10 +138,11 @@ def main() -> None:
         rows.append(
             (
                 ref,
-                rule.get("name", "").replace("\t", " "),
+                rule.get("ruleName", "").replace("\t", " "),
                 rule.get("_agency", "").replace("\t", " "),
                 rule.get("_program", "").replace("\t", " "),
-                str(rule.get("effectiveDate", "")),
+                # The new API zero-pads (05/18/2021); the manifest has always held 5/18/2021.
+                re.sub(r"\b0(\d)", r"\1", rule.get("effectiveDateString") or ""),
                 url,
                 retrieved,
                 str(len(text)),
