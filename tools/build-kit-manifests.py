@@ -155,9 +155,15 @@ def utah_code() -> Manifest:
 
 def admin_rules() -> Manifest:
     rows = read_tsv(CORPUS / "MANIFEST-admin-rules.tsv")
+    # Stored rules the official index no longer lists, written by the fetcher on a full refresh.
+    # Their text stays, so their validity has to say they have no apparent force (id-law-kit
+    # this.i @7r5wueu9).
+    listed = CORPUS / "admin-rules-not-current.tsv"
+    unlisted = {r["rule"]: r for r in read_tsv(listed)} if listed.exists() else {}
     items = []
     for row in rows:
         rule = row["rule"]
+        gone = unlisted.get(rule)
         path = CORPUS / "admin-rules" / f"{rule}.txt.gz"
         size, sha = digest(path)
         items.append(
@@ -168,8 +174,13 @@ def admin_rules() -> Manifest:
                 # Made by an agency under authority the Legislature delegated to it, through the
                 # Utah Administrative Rulemaking Act. The textbook case for this tier.
                 authority_tier="delegated",
-                validity="in-force",
-                validity_note="",
+                validity="unlisted" if gone else "in-force",
+                validity_note=(
+                    f"listed in the adminrules.utah.gov index of current rules on "
+                    f"{gone['last_retrieved']}, absent when checked on {gone['first_seen_absent']}"
+                    if gone
+                    else ""
+                ),
                 translation_status=TRANSLATION_STATUS,
                 # The rule's own effective date is the only version the Administrative Code
                 # publishes; there is no stamp equivalent to the Code's.
