@@ -88,8 +88,7 @@ def index(prefixes: set[str] | None = None) -> list[dict]:
     rules = []
     for agency in json.loads(get(f"{API}/agency")):
         for title in json.loads(get(f"{API}/agencyTitles/{agency['agencyId']}")):
-            if not title.get("rulesCount"):
-                continue
+            # rulesCount is not trusted to skip a title: a stale zero would drop its rules.
             if prefixes and f"R{title['titleNumber']}" not in prefixes:
                 continue
             program = re.sub(r"\s*\(R\d+\)\s*$", "", title.get("titleName") or "")
