@@ -46,6 +46,14 @@ API = "https://adminrules.utah.gov/api"
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "corpus" / "admin-rules"
 MANIFEST = ROOT / "corpus" / "MANIFEST-admin-rules.tsv"
+# Rules the corpus holds that the current index no longer lists. Written only by a full refresh,
+# since a partial one does not see the whole index. See record_not_current().
+NOT_CURRENT = ROOT / "corpus" / "admin-rules-not-current.tsv"
+NOT_CURRENT_HEADER = "rule\tname\tlast_effective\tlast_retrieved\tfirst_seen_absent\tnote"
+NOT_CURRENT_NOTE = (
+    "no apparent force at present: absent from the official index of current rules; "
+    "whether it was repealed, expired or renumbered is not confirmed"
+)
 UA = "bakobo-utah-id-law-research/1.0 (+https://github.com/bakobo/utah-id-law)"
 DELAY = 0.3
 
@@ -119,6 +127,34 @@ def rule_html(rule: dict) -> tuple[str, bytes]:
     if not raw.strip():
         raise RuntimeError(f"{url}: fileContent decoded to nothing")
     return url, raw
+
+
+def record_not_current(manifest_rows: dict[str, str], indexed: set[str], today: str) -> None:
+    """Rewrite NOT_CURRENT: every stored rule the current index does not list.
+
+    The fetcher never deletes a rule's text, because a rule that leaves the index may have been
+    repealed, may have expired under the five-year review, or may have been renumbered, and the
+    index does not say which. So the old text stays quotable, and this list is what tells a
+    reader it has no apparent force. A rule that reappears in the index drops off the list, and
+    one already listed keeps the date it was first seen absent.
+    """
+    first_seen = {}
+    if NOT_CURRENT.exists():
+        for line in NOT_CURRENT.read_text().splitlines()[1:]:
+            cols = line.split("\t")
+            if len(cols) >= 5:
+                first_seen[cols[0]] = cols[4]
+    out = []
+    for ref, line in manifest_rows.items():
+        if ref in indexed:
+            continue
+        cols = line.split("\t")
+        out.append("\t".join(
+            [ref, cols[1], cols[4], cols[6], first_seen.get(ref, today), NOT_CURRENT_NOTE]
+        ))
+    NOT_CURRENT.write_text(NOT_CURRENT_HEADER + "\n" + "".join(l + "\n" for l in out))
+    if out:
+        print(f"{len(out)} stored rule(s) absent from the current index; see {NOT_CURRENT.name}")
 
 
 def main() -> None:
@@ -196,6 +232,10 @@ def main() -> None:
     MANIFEST.write_text(
         header + "\n" + "\n".join(existing[k] for k in sorted(existing, key=sort_key)) + "\n"
     )
+    ordered = {k: existing[k] for k in sorted(existing, key=sort_key)}
+    if not wanted:
+        indexed = {r.get("ruleReference") for r in rules if r.get("ruleReference")}
+        record_not_current(ordered, indexed, retrieved)
     print(f"\n{total:,} bytes fetched, {failed} failed; manifest has {len(existing)} rules")
     if failed:
         # A failed rule keeps its previous text and manifest row, so the run must not

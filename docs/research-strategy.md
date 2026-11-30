@@ -108,7 +108,7 @@ A complete answer spans four layers. The corpus currently covers one and a half.
 | Layer | Status |
 |---|---|
 | **Utah Code** (statute) | ✅ all 96 titles, `corpus/utah-code/` |
-| **Utah Administrative Code** (agency rules) | ✅ all ~2,295 current rules, `corpus/admin-rules/` |
+| **Utah Administrative Code** (agency rules) | ✅ all 2,332 current rules as of 2026-11-30, `corpus/admin-rules/`; rules that have left the index are listed in `corpus/admin-rules-not-current.tsv` |
 | **Federal conditions** (PRWORA, CFR program rules) | ◐ 8 U.S.C. §1621 only |
 | **Agency practice** (manuals, forms) | ❌ GRAMA-request territory, not corpus-searchable |
 
