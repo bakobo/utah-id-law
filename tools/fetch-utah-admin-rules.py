@@ -93,6 +93,12 @@ def index(prefixes: set[str] | None = None) -> list[dict]:
                 continue
             program = re.sub(r"\s*\(R\d+\)\s*$", "", title.get("titleName") or "")
             for rule in json.loads(get(f"{API}/titleRules/{title['titleId']}")):
+                ref = rule.get("ruleReference") or ""
+                if prefixes and ref.split("-")[0].upper() not in prefixes:
+                    # The title's number is not trusted to speak for every rule it lists.
+                    print(f"    skipping {ref or '(no reference)'}: listed under "
+                          f"R{title['titleNumber']}", file=sys.stderr)
+                    continue
                 rule["_agency"] = agency.get("agencyName", "")
                 rule["_program"] = program
                 rules.append(rule)
@@ -106,7 +112,13 @@ def rule_html(rule: dict) -> tuple[str, bytes]:
     content = json.loads(get(url)).get("fileContent")
     if not content:
         raise RuntimeError(f"{url}: response carried no fileContent")
-    return url, base64.b64decode(content)
+    try:
+        raw = base64.b64decode(content, validate=True)
+    except ValueError as exc:
+        raise RuntimeError(f"{url}: fileContent is not valid base64 ({exc})") from exc
+    if not raw.strip():
+        raise RuntimeError(f"{url}: fileContent decoded to nothing")
+    return url, raw
 
 
 def main() -> None:
