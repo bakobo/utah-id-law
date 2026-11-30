@@ -37,6 +37,26 @@ CORPUS = BASE / "utah-code"
 RULES = BASE / "admin-rules"
 COURTS = BASE / "court-rules"
 COURT_SETS = ("URCP", "URCRP", "URE", "URAP", "URJP", "UCJA")
+NOT_CURRENT = BASE / "admin-rules-not-current.tsv"
+
+
+def not_current() -> dict[str, str]:
+    """Stored rules the current index no longer lists, mapped to the banner to print above them.
+
+    Written by tools/fetch-utah-admin-rules.py on a full refresh. The text stays in the corpus
+    because nobody has confirmed why it left the index, so a quote of it must say so.
+    """
+    if not NOT_CURRENT.exists():
+        return {}
+    out = {}
+    for line in NOT_CURRENT.read_text().splitlines()[1:]:
+        cols = line.split("\t")
+        if len(cols) >= 5:
+            out[cols[0].upper()] = (
+                f"[NO APPARENT FORCE: listed as current on {cols[3]}, absent from the official "
+                f"index when checked on {cols[4]}; last effective {cols[2]}; repeal not confirmed]"
+            )
+    return out
 
 
 def title_of(ref: str) -> str:
@@ -119,6 +139,7 @@ def grep_rules(pattern: str, prefix: str | None) -> None:
     files = sorted(RULES.glob(f"{prefix.upper()}-*.txt.gz" if prefix else "*.txt.gz"))
     if not files:
         raise SystemExit(f"no rules in {RULES} (run tools/fetch-utah-admin-rules.py)")
+    stale = not_current()
     for f in files:
         text = gzip.decompress(f.read_bytes()).decode("utf-8", "replace")
         if not rx.search(text):
@@ -129,6 +150,8 @@ def grep_rules(pattern: str, prefix: str | None) -> None:
             here = [h for h in heads if h.start() <= m.start()]
             label = f"{here[-1].group(1)}\t{here[-1].group(2)[:60]}" if here else f.name
             snippet = re.sub(r"\s+", " ", text[max(0, m.start() - 90) : m.start() + 110])
+            if f.name[: -len(".txt.gz")].upper() in stale:
+                label += "\t[NO APPARENT FORCE]"
             print(f"{label}\n    …{snippet}…")
 
 
@@ -199,6 +222,9 @@ def main() -> None:
 
     if ref.startswith("R") and re.match(r"R\d", ref):
         rule, text = load_rule(ref)
+        banner = not_current().get(rule.upper())
+        if banner:
+            print(banner)
         if ref == rule:
             print(text)
             return

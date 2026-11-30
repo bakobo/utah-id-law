@@ -48,7 +48,8 @@ statute. The court-filing question was simply unanswerable until the court rules
 
 ```
 corpus/utah-code/                 96 titles, version-stamped XML, gzipped (86 MB → 15 MB)
-corpus/admin-rules/               2,294 current rules, extracted text, gzipped (36 MB → 16 MB)
+corpus/admin-rules/               2,332 current rules (2026-11-30), extracted text, gzipped
+corpus/admin-rules-not-current.tsv  stored rules the index no longer lists; no apparent force
 corpus/court-rules/               661 rules across six sets (URCP, URCrP, URE, URAP, URJP, UCJA)
 corpus/MANIFEST-*.tsv             what each fetcher retrieved — the harvest log, one per layer
 corpus/*/MANIFEST.tsv             the same corpus in the shared schema the sibling repos use
